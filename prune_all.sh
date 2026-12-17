@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 find ./ -maxdepth 1 -type d -name '??*' -print0 | while IFS= read -r -d '' d # all directories exluding links
 do

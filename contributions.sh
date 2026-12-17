@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # adding count lines command alias
 git config --global alias.count-lines "! git log --author=\"\$1\" --pretty=tformat: --numstat | awk '{ add += \$1; subs += \$2; loc += \$1 - \$2 } END { printf \"added lines: %s, removed lines: %s, total lines: %s\n\", add, subs, loc }' #"
@@ -6,7 +6,8 @@ git config --global alias.count-lines "! git log --author=\"\$1\" --pretty=tform
 # list of unique authors
 authors=$(git log -s --format='%ae' | sort -u)
 
-declare -A result # map <#changed lines, count-lines output>
+declare -A result # map <author, count-lines output>
+declare -A lines  # map <author, tot changed lines>
 tot=0 #tot lines changed in the project
 for author in $authors; do # loop over authors
 	cnt="$(git count-lines "$author";)" # get count-lines output
@@ -14,20 +15,16 @@ for author in $authors; do # loop over authors
 	if [ "$t" != "" ]
 	then
 		tot="$((tot + t))" # update overall total
-		result["$t"]="$({ echo "$author => "; echo "$cnt"; } | tr "\n" " ")" # put value in the map
+		lines["$author"]="$t" # keep line count for sorting
+		result["$author"]="$({ echo "$author => "; echo "$cnt"; } | tr "\n" " ")" # put value in the map
 	fi
 done
 
-keys=("${!result[@]}") #get map keys
-while [[ ${#keys[@]} -gt 0 ]]; do # iterate while there are keys
-	# get current key and value
-    key=${keys[0]} 
-    value=${result[$key]}
+# authors sorted by lines changed desc (print "<lines>\t<author>", sort, drop count)
+authors_sorted=$(for author in "${!lines[@]}"; do printf '%s\t%s\n' "${lines[$author]}" "$author"; done | sort -rn | cut -f2-)
+while IFS= read -r author; do # iterate authors in sorted order
+	[ -z "$author" ] && continue
 	# compute percentage of contributions
-	perc="$( awk -v var1="$key" -v var2="$tot" 'BEGIN { print  ( var1 / var2 * 100) }')"
-    echo "$value($perc%)" # output that value to console
-	
-	# delete used key
-    unset "keys[0]"
-    keys=("${keys[@]}")
-done
+	perc="$( awk -v var1="${lines[$author]}" -v var2="$tot" 'BEGIN { print  ( var1 / var2 * 100) }')"
+    echo "${result[$author]}($perc%)" # output that value to console
+done <<< "$authors_sorted"
